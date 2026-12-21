@@ -1,0 +1,41 @@
+name: c3 operator review
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: string
+      event:
+        description: Explicit operator review decision
+        required: true
+        type: choice
+        options: [REQUEST_CHANGES, APPROVE, COMMENT]
+        default: REQUEST_CHANGES
+      body:
+        description: Review feedback
+        required: true
+        type: string
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post the operator's review without executing PR code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr }}
+          REVIEW_EVENT: ${{ inputs.event }}
+          REVIEW_BODY: ${{ inputs.body }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          case "$REVIEW_EVENT" in APPROVE|REQUEST_CHANGES|COMMENT) ;; *) exit 1 ;; esac
+          payload=$(jq -n --arg event "$REVIEW_EVENT" --arg body "$REVIEW_BODY" '{event: $event, body: $body}')
+          curl --fail-with-body --silent --show-error --request POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews" \
+            --data "$payload"
